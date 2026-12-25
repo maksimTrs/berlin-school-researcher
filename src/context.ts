@@ -183,6 +183,17 @@ export function schoolKeys(s: Pick<School, 'bsn' | 'name'>): string[] {
   return [s.bsn.toLowerCase(), full, ...(kind ? [`${core}-${kind === 'grund' ? 'gs' : 'gems'}`] : [])];
 }
 
+/**
+ * Школа ещё без имени: в реестре «40. Schule (Grundschule)», а Bezirksamt пишет «40. Grundschule». Номера в округах повторяются
+ * (40. Grundschule есть и в Marzahn-Hellersdorf), поэтому такое имя считается только в документе на сайте своего округа.
+ */
+export function numberedKeys(s: Pick<School, 'name'> & Partial<Pick<School, 'bezirk'>>, url: string): string[] {
+  const m = /^0?(\d+)\. Schule \((Grundschule|Gemeinschaftsschule)\)$/.exec(s.name);
+  if (!m || !s.bezirk) return [];
+  const slug = s.bezirk.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue');
+  return onSource(new URL(url), [`berlin.de/ba-${slug}/`]) ? [`${m[1]}. ${m[2].toLowerCase()}`] : [];
+}
+
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // имена школ в тексте: «melli-beese-schule», «nahariya-grundschule», «paul-klee-gs», «schule am ginkobaum», номер «07g32»
@@ -466,7 +477,7 @@ const isAuthorityAnswer = (text: string) => {
 
 export async function verifyDraft(
   draft: Draft,
-  school: Pick<School, 'bsn' | 'name'> & Partial<Pick<School, 'web'>>,
+  school: Pick<School, 'bsn' | 'name'> & Partial<Pick<School, 'web' | 'bezirk'>>,
   profile: Profile,
   fetchUrl: (url: string) => Promise<Fetched>,
   now = new Date(),
@@ -563,7 +574,7 @@ export async function verifyDraft(
       continue;
     }
     // отчёт инспекции и сайт школы целиком о ней: школа — из имени файла / домена
-    if (!inspection && kind !== 'school' && !mentionsSchool(page.text, at, keys)) {
+    if (!inspection && kind !== 'school' && !mentionsSchool(page.text, at, [...keys, ...numberedKeys(school, page.final)])) {
       reject('рядом с цитатой школа не названа');
       continue;
     }

@@ -17,6 +17,7 @@ import {
   inQuestion,
   isDocumentDate,
   mentionsSchool,
+  numberedKeys,
   normalize,
   contextWindow,
   outOfWindow,
@@ -117,6 +118,21 @@ describe('checks', () => {
     // «…-Schule» у Grundschule — тоже «-GS» (письмо BA в Hauptausschuss: «an der Cecilien-GS»); у школы другого типа — нет
     expect(schoolKeys({ bsn: '04G25', name: 'Cecilien-Schule (Grundschule)' })).toEqual(['04g25', 'cecilien-schule', 'cecilien-gs']);
     expect(schoolKeys({ bsn: '04K11', name: 'Comenius-Schule' })).toEqual(['04k11', 'comenius-schule']);
+  });
+
+  it('a school still without a name: «40. Grundschule» counts only on the site of its own district', () => {
+    const school = { bsn: '07G40', name: '40. Schule (Grundschule)', bezirk: 'Tempelhof-Schöneberg' };
+    const own = 'https://www.berlin.de/ba-tempelhof-schoeneberg/aktuelles/pressemitteilungen/2026/pressemitteilung.1669666.php';
+    expect(numberedKeys(school, own)).toEqual(['40. grundschule']);
+    expect(numberedKeys(school, 'https://www.berlin.de/ba-lichtenberg/aktuelles/pressemitteilungen/2026/pressemitteilung.1688839.php')).toEqual([]);
+    expect(numberedKeys(school, 'https://www.berlin.de/sen/bjf/service/presse/a.php')).toEqual([]);
+    expect(numberedKeys({ ...school, name: '07. Schule (Grundschule)' }, own)).toEqual(['7. grundschule']);
+    expect(numberedKeys({ ...school, name: 'Ruppin-Grundschule' }, own)).toEqual([]);
+    const has = (t: string, url: string) => mentionsSchool(normalize(t), { start: 0, end: t.length }, [...schoolKeys(school), ...numberedKeys(school, url)]);
+    const text = 'Neben der 40. Grundschule werden die benachbarte Friedenauer Gemeinschaftsschule und der Vereinssport profitieren.';
+    expect(has(text, own)).toBe(true);
+    expect(has(text, 'https://www.berlin.de/ba-lichtenberg/a.php')).toBe(false);
+    expect(has(text.replace('40.', '140.'), own)).toBe(false);
   });
 
   it('mentionsSchool: «-GS» abbreviation in a list of schools (BVV answer, Tempelhof-Schöneberg)', () => {
