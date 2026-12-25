@@ -57,7 +57,7 @@ describe('Schulinspektion report on bildung.berlin.de', () => {
     expect(await reasons([item({})], { ...school, bsn: '04G12', name: 'Schinkel-Grundschule' })).toEqual(['отчёт Schulinspektion другой школы (04G04)']);
     expect(await reasons([item({ published: '2025-12' })])).toEqual(['отчёт Schulinspektion опубликован 2025-12-01 (имя файла), а не 2025-12']);
     const old = 'https://www.bildung.berlin.de/Schulverzeichnis/DokLoader.aspx?Schulinspektion=04G04_B_20150701_391.pdf';
-    expect(await reasons([item({ url: old, published: '2015-07-01' })])).toEqual(['старше 12 мес. и не план на ближайшие 6 мес.']);
+    expect(await reasons([item({ url: old, published: '2015-07-01' })])).toEqual([expect.stringMatching(/^старше 12 мес\. и не план до \d{4}-\d{2}$/)]);
   });
 });
 

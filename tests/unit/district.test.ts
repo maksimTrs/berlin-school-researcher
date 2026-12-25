@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ContextSchema, Draft, findQuote, foreignNumbers, normalize, pageText, verifyDraft, type DraftItem, type Fetched } from '../../src/context.js';
+import { ContextSchema, contextWindow, Draft, findQuote, foreignNumbers, normalize, pageText, verifyDraft, type DraftItem, type Fetched } from '../../src/context.js';
 import { schulamt } from '../../src/schulamt.js';
 import { district, districtFacts, parseDistrict, RECHECK_MONTHS, investmentCategory, investmentInWindow, investmentSummary, parseInvestment, PLAN_MAX_AGE_MONTHS, verifyDistrict, type District } from '../../src/district.js';
 
@@ -49,11 +49,12 @@ describe('investment plan rows', () => {
   });
 
   it('a row is shown until its EndeBau year has passed; cancelled (Wegfall) and beyond the construction window are not', () => {
+    const lastYear = Number(contextWindow(NOW).constructionTo.slice(0, 4));
     expect(investmentInWindow({ status: 'Begonnen', endeBau: 2026 }, NOW)).toBe(true);
     expect(investmentInWindow({ status: null, endeBau: 2025 }, NOW)).toBe(false);
     expect(investmentInWindow({ status: 'Wegfall', endeBau: 2029 }, NOW)).toBe(false);
-    expect(investmentInWindow({ status: null, endeBau: 2032 }, NOW)).toBe(true); // окно стройки — до 2032-11
-    expect(investmentInWindow({ status: null, endeBau: 2033 }, NOW)).toBe(false);
+    expect(investmentInWindow({ status: null, endeBau: lastYear }, NOW)).toBe(true); // последний год окна стройки
+    expect(investmentInWindow({ status: null, endeBau: lastYear + 1 }, NOW)).toBe(false);
     // через 24 месяца после плана строки не пропадают: 2028 ещё впереди и в марте 2027
     expect(investmentInWindow({ status: 'Verschoben', endeBau: 2028 }, new Date('2027-03-15T12:00:00Z'))).toBe(true);
   });
@@ -261,6 +262,14 @@ describe('district snapshot', () => {
     expect(await verifyDistrict({ documents: [CATCHMENT] }, fetchFixture, new Date('2027-08-01T12:00:00Z'))).toEqual([past]);
     // решение под следующий слой, принятое до августа, — ещё не действует, но и не устарело
     expect(await verifyDistrict({ documents: [CATCHMENT] }, fetchFixture, new Date('2026-03-02T12:00:00Z'))).toEqual([]);
+  });
+
+  it('a decision for the entry year is shown before 1 August too, and every decision names its school year', async () => {
+    const school = { bsn: '04G20', name: 'Katharina-Heinroth-Grundschule', bezirk: CW };
+    const summaries = async (layer: string) => (await districtFacts(fetchFixture, { documents: [{ ...CATCHMENT, layer }] })(school, NOW)).items.map((i) => i.summaryRu);
+    expect(await summaries('esb_2026')).toEqual([expect.stringMatching(/^Решение о зонах 2026\/27: /)]);
+    expect(await summaries('esb_2027')).toEqual([expect.stringMatching(/^Решение о зонах 2027\/28: /)]);
+    expect(await summaries('esb_2025')).toEqual([]);
   });
 
   it('a catchment decision for a past layer gives no facts any more', async () => {

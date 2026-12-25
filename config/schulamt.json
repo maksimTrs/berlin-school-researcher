@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-10-30",
+  "checkedAt": "2026-12-26",
   "roles": {
     "schulamt": {
       "url": "https://www.berlin.de/sen/bildung/schule/berliner-schulen/schulwechsel-nach-berlin/",
@@ -48,7 +48,7 @@
     },
     "Treptow-Köpenick": {
       "schulamt": { "url": "https://www.berlin.de/ba-treptow-koepenick/politik-und-verwaltung/aemter/schul-und-sportamt/schule/", "address": "Alt-Köpenick 21, 12555 Berlin", "email": "schulamt@ba-tk.berlin.de" },
-      "schulaufsicht": { "url": "https://www.berlin.de/ba-treptow-koepenick/politik-und-verwaltung/aemter/schul-und-sportamt/schule/artikel.129111.php", "address": "Luisenstr. 16, 12557 Berlin", "addressSource": "https://www.berlin.de/sen/bjf/gefluechtete/koordinierungsstellen-fuer-willkommensklassen.pdf", "email": null, "directory": { "address": "Luisenstraße 16, 12557 Berlin", "phone": "030 90249-2211/-12/-15", "email": "09schulaufsicht@senbjf.berlin.de" } }
+      "schulaufsicht": { "url": "https://www.berlin.de/ba-treptow-koepenick/politik-und-verwaltung/aemter/schul-und-sportamt/schule/artikel.129111.php", "address": "Luisenstraße 16, 12557 Berlin", "addressSource": "https://www.berlin.de/sen/bjf/gefluechtete/", "email": null, "directory": { "address": "Luisenstraße 16, 12557 Berlin", "phone": "030 90249-2211/-12/-15", "email": "09schulaufsicht@senbjf.berlin.de" } }
     },
     "Marzahn-Hellersdorf": {
       "schulamt": { "url": "https://www.berlin.de/ba-marzahn-hellersdorf/politik-und-verwaltung/aemter/schul-und-sportamt/schule/", "address": "Alice-Salomon-Platz 3, 12627 Berlin", "email": "post.sspa@ba-mh.berlin.de" },
@@ -60,7 +60,7 @@
     },
     "Reinickendorf": {
       "schulamt": { "url": "https://www.berlin.de/ba-reinickendorf/politik-und-verwaltung/aemter/schul-und-sportamt/schulamt/", "address": "Eichborndamm 215, 13437 Berlin", "email": "schulamt@reinickendorf.berlin.de" },
-      "schulaufsicht": { "url": "https://www.berlin.de/ba-reinickendorf/politik-und-verwaltung/aemter/schul-und-sportamt/schulamt/schulaufsicht-1552710.php", "address": "Innungsstraße 40, 13509 Berlin", "addressSource": "https://www.berlin.de/sen/bjf/gefluechtete/koordinierungsstellen-fuer-willkommensklassen.pdf", "email": null, "directory": { "address": "Innungsstraße 40, 13509 Berlin", "phone": "030 90249-1933/1938", "email": "12schulaufsicht@senbjf.berlin.de" } }
+      "schulaufsicht": { "url": "https://www.berlin.de/ba-reinickendorf/politik-und-verwaltung/aemter/schul-und-sportamt/schulamt/schulaufsicht-1552710.php", "address": "Innungsstraße 40, 13509 Berlin", "addressSource": "https://www.berlin.de/sen/bjf/gefluechtete/", "email": null, "directory": { "address": "Innungsstraße 40, 13509 Berlin", "phone": "030 90249-1933/1938", "email": "12schulaufsicht@senbjf.berlin.de" } }
     }
   }
 }

@@ -22,7 +22,7 @@ const all = [a, b, c];
 
 describe('assignSchool', () => {
   it('one school inside → exact', () => {
-    expect(assignSchool('0110', [a], all, home, {})).toMatchObject({ status: 'exact', schools: [{ bsn: '01G01' }] });
+    expect(assignSchool('0110', [a], all, home, {}, new Set(), 'esb_2026')).toMatchObject({ status: 'exact', schools: [{ bsn: '01G01' }] });
   });
 
   it('one Grundschule inside with another zone’s code (outside Mitte) → code_mismatch, the school with the zone’s code second', () => {
@@ -35,10 +35,13 @@ describe('assignSchool', () => {
     expect(assignSchool('1102', [g03], [g03], home, {})).toMatchObject({ status: 'code_mismatch', schools: [{ bsn: '11G03' }] });
   });
 
-  it('code is not compared in Mitte (own zone numbering) and for Gemeinschaftsschulen (own scheme) → exact', () => {
+  it('code is not compared in Mitte before esb_2027 (own zone numbering) and for Gemeinschaftsschulen (own scheme) → exact', () => {
     const k = school('02K04', 13.401);
     expect(assignSchool('0294', [k], [k], home, {}).status).toBe('exact');
-    expect(assignSchool('0110', [a], all, home, {}).status).toBe('exact');
+    expect(assignSchool('0110', [a], all, home, {}, new Set(), 'esb_2026').status).toBe('exact');
+    // с esb_2027 Mitte нумерует зоны по школе: чужой код — уже сигнал
+    expect(assignSchool('0110', [a], all, home, {}, new Set(), 'esb_2027').status).toBe('code_mismatch');
+    expect(assignSchool('0101', [a], all, home, {}, new Set(), 'esb_2027').status).toBe('exact');
   });
 
   it('several inside, zone code matches bsn → matched_by_code, the rest of the zone kept after it by distance', () => {
@@ -48,8 +51,8 @@ describe('assignSchool', () => {
     expect(r.schools.map((s) => s.bsn)).toEqual(['04G10', '04G01', '04G20']);
   });
 
-  it('several inside: a code “match” in Mitte or with a Gemeinschaftsschule means nothing → ambiguous', () => {
-    expect(assignSchool('0110', [c, a, b], all, home, {}).status).toBe('ambiguous');
+  it('several inside: a code “match” in Mitte before esb_2027 or with a Gemeinschaftsschule means nothing → ambiguous', () => {
+    expect(assignSchool('0110', [c, a, b], all, home, {}, new Set(), 'esb_2026').status).toBe('ambiguous');
     // esb_2026, Pankow: 03K07 даёт «0307» случайно — у Gemeinschaftsschule своя нумерация зон
     const [k, g] = [school('03K07', 13.401), school('03G48', 13.402)];
     expect(assignSchool('0307', [g, k], [k, g], home, {})).toMatchObject({ status: 'ambiguous', schools: [{ bsn: '03K07' }, { bsn: '03G48' }] });
@@ -94,7 +97,7 @@ describe('assignSchool', () => {
   });
 
   it('override with a school gone from the registry is ignored', () => {
-    expect(assignSchool('0110', [a], all, home, { '0110': ['01G01', '01G99'] }).status).toBe('exact');
+    expect(assignSchool('0110', [a], all, home, { '0110': ['01G01', '01G99'] }, new Set(), 'esb_2026').status).toBe('exact');
   });
 
   it('overrideIgnored: an override that fell back to the map is a warning; applied or absent — none', () => {

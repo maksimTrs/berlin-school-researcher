@@ -263,9 +263,9 @@ function inRing([x, y]: [number, number], ring: number[][]): boolean {
 
 // часть районов нумерует зону по школе: зона 1105 ↔ школа 11G05
 const zoneCode = (bsn: string) => bsn.slice(0, 2) + bsn.slice(3);
-// замер esb_2026: вне Mitte код зоны совпал с номером Grundschule в 319 из 320 зон с одной школой; Mitte (01)
-// нумерует зоны иначе, у Gemeinschaftsschule (K) своя схема (0294 ↔ 02K04) — там и несовпадение, и совпадение ничего не значат
-const codeComparable = (esb: string, s: School) => !esb.startsWith('01') && s.bsn[2] === 'G';
+// замер 2026-12-26, зоны с одной Grundschule: вне Mitte код совпал с номером школы в 321 из 324 (esb_2026) и 320 из 324 (esb_2027);
+// Mitte (01) до esb_2026 нумеровала зоны иначе (0 из 34), с esb_2027 — по школе (34 из 34); у Gemeinschaftsschule (K) своя схема (0294 ↔ 02K04) — там и несовпадение, и совпадение ничего не значат
+const codeComparable = (esb: string, s: School, layer: string) => (!esb.startsWith('01') || layer >= 'esb_2027') && s.bsn[2] === 'G';
 
 /**
  * Зона → школа: поправка > одна школа в зоне > совпадение кода зоны с bsn > все кандидаты; пустая зона → 3 ближайшие.
@@ -280,10 +280,11 @@ export function assignSchool(
   from: { lon: number; lat: number },
   overrides: Record<string, string | string[]>,
   noZone: Set<string> = new Set(),
+  layer = config.esbLayer,
 ): Pick<Catchment, 'status' | 'schools' | 'withoutZone'> {
   // и в «3 ближайших» пустой зоны её нет: иначе основной блок займёт школа, которая «в закреплённые не входит»
   const ok = (s: School) => !noZone.has(s.bsn);
-  return { ...bySpace(esb, inside.filter(ok), all.filter(ok), from, overrides), withoutZone: inside.filter((s) => !ok(s)) };
+  return { ...bySpace(esb, inside.filter(ok), all.filter(ok), from, overrides, layer), withoutZone: inside.filter((s) => !ok(s)) };
 }
 
 function bySpace(
@@ -292,6 +293,7 @@ function bySpace(
   all: School[],
   from: { lon: number; lat: number },
   overrides: Record<string, string | string[]>,
+  layer: string,
 ): Pick<Catchment, 'status' | 'schools'> {
   const listed = [overrides[esb] ?? []].flat();
   const overridden = all.filter((s) => listed.includes(s.bsn));
@@ -301,11 +303,11 @@ function bySpace(
   const sorted = nearest(inside, from, inside.length);
   if (sorted.length === 1) {
     const [s] = sorted;
-    if (!codeComparable(esb, s) || zoneCode(s.bsn) === esb) return { status: 'exact', schools: sorted };
-    return { status: 'code_mismatch', schools: [s, ...all.filter((x) => x !== s && zoneCode(x.bsn) === esb && codeComparable(esb, x))] };
+    if (!codeComparable(esb, s, layer) || zoneCode(s.bsn) === esb) return { status: 'exact', schools: sorted };
+    return { status: 'code_mismatch', schools: [s, ...all.filter((x) => x !== s && zoneCode(x.bsn) === esb && codeComparable(esb, x, layer))] };
   }
   if (sorted.length > 1) {
-    const byCode = sorted.filter((s) => codeComparable(esb, s) && zoneCode(s.bsn) === esb);
+    const byCode = sorted.filter((s) => codeComparable(esb, s, layer) && zoneCode(s.bsn) === esb);
     // остальные школы зоны остаются в отчёте кандидатами
     return byCode.length === 1
       ? { status: 'matched_by_code', schools: [byCode[0], ...sorted.filter((s) => s !== byCode[0])] }

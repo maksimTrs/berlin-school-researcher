@@ -18,6 +18,7 @@ import {
   isDocumentDate,
   mentionsSchool,
   normalize,
+  contextWindow,
   outOfWindow,
   pageText,
   readContext,
@@ -233,26 +234,35 @@ describe('checks', () => {
   });
 
   it('outOfWindow: a year-only plan lasts until December', () => {
-    expect(outOfWindow({ published: '2025-06', planned: '2026' }, NOW)).toBeNull();
-    expect(outOfWindow({ published: '2025-06', planned: '2025' }, NOW)).toMatch(/старше 12/);
+    expect(outOfWindow({ published: '2025-06', planned: '2026' }, NOW, null)).toBeNull();
+    expect(outOfWindow({ published: '2025-06', planned: '2025' }, NOW, null)).toMatch(/старше 12/);
+  });
+
+  it('contextWindow: plans are counted from the start of school (August of entryYear) while it is ahead', () => {
+    expect(contextWindow(NOW, null)).toMatchObject({ publishedFrom: '2025-10', plannedTo: '2027-04', constructionTo: '2032-10' });
+    expect(contextWindow(NOW, 2027)).toMatchObject({ publishedFrom: '2025-10', plannedTo: '2028-02', constructionTo: '2033-08' });
+    expect(contextWindow(new Date('2027-10-01T12:00:00Z'), 2027)).toMatchObject({ plannedTo: '2028-04' }); // учёба началась — от сегодня
+    expect(outOfWindow({ published: '2026-06', planned: '2027-08' }, NOW, 2027)).toBeNull();
+    expect(outOfWindow({ published: '2025-06', planned: '2027-08' }, NOW, 2027)).toBeNull();
+    expect(outOfWindow({ published: '2025-06', planned: '2027-08' }, NOW, null)).toMatch(/старше 12/);
   });
 
   it('outOfWindow: 12 months back, plans within 6 months ahead', () => {
-    expect(outOfWindow({ published: '2025-10', planned: null }, NOW)).toBeNull();
-    expect(outOfWindow({ published: '2025-09-30', planned: null }, NOW)).toMatch(/старше 12/);
-    expect(outOfWindow({ published: '2025-06', planned: '2027-02' }, NOW)).toBeNull();
-    expect(outOfWindow({ published: '2025-06', planned: '2027-06' }, NOW)).toMatch(/старше 12/);
-    expect(outOfWindow({ published: '2024-06', planned: '2027-01' }, NOW)).toMatch(/старше 12/);
-    expect(outOfWindow({ published: '2026-11', planned: null }, NOW)).toBe('дата публикации в будущем');
+    expect(outOfWindow({ published: '2025-10', planned: null }, NOW, null)).toBeNull();
+    expect(outOfWindow({ published: '2025-09-30', planned: null }, NOW, null)).toMatch(/старше 12/);
+    expect(outOfWindow({ published: '2025-06', planned: '2027-02' }, NOW, null)).toBeNull();
+    expect(outOfWindow({ published: '2025-06', planned: '2027-06' }, NOW, null)).toMatch(/старше 12/);
+    expect(outOfWindow({ published: '2024-06', planned: '2027-01' }, NOW, null)).toMatch(/старше 12/);
+    expect(outOfWindow({ published: '2026-11', planned: null }, NOW, null)).toBe('дата публикации в будущем');
   });
 
   it('outOfWindow: construction plans reach 72 months ahead (primary school years), other topics — 6', () => {
     // pardok 19/22045 (2025-03): санация Sternberg-GS 2029–2032
-    expect(outOfWindow({ published: '2025-03-21', planned: '2029', category: 'construction' }, NOW)).toBeNull();
-    expect(outOfWindow({ published: '2025-03-21', planned: '2029', category: 'capacity' }, NOW)).toMatch(/на ближайшие 6 мес/);
-    expect(outOfWindow({ published: '2025-03-21', planned: '2033', category: 'construction' }, NOW)).toMatch(/на ближайшие 72 мес/);
+    expect(outOfWindow({ published: '2025-03-21', planned: '2029', category: 'construction' }, NOW, null)).toBeNull();
+    expect(outOfWindow({ published: '2025-03-21', planned: '2029', category: 'capacity' }, NOW, null)).toMatch(/не план до 2027-04/);
+    expect(outOfWindow({ published: '2025-03-21', planned: '2033', category: 'construction' }, NOW, null)).toMatch(/не план до 2032-10/);
     // сам документ — всё равно не старше plannedMaxAgeMonths
-    expect(outOfWindow({ published: '2024-06', planned: '2029', category: 'construction' }, NOW)).toMatch(/старше 12/);
+    expect(outOfWindow({ published: '2024-06', planned: '2029', category: 'construction' }, NOW, null)).toMatch(/старше 12/);
   });
 });
 
@@ -311,7 +321,8 @@ describe('verifyDraft', () => {
       'www.entwicklungsstadt.de/richtfest-an-der-melli-beese-schule/: не в списке официальных источников (config.context)',
       'источник не загрузился: getaddrinfo ENOTFOUND',
     ]);
-    expect(ctx.window).toEqual({ publishedFrom: '2025-10', plannedTo: '2027-04', constructionTo: '2032-10' });
+    const { now: _, ...window } = contextWindow(NOW);
+    expect(ctx.window).toEqual(window);
   });
 
   it('mirror copy of an official answer; quote about another school is rejected', async () => {
@@ -604,6 +615,16 @@ describe('report', () => {
     warnings: [],
   };
 
+  it('zones of a future school year are marked as planned; the current year — not', () => {
+    const next = renderReport({ ...result, esbLayer: 'esb_2027' });
+    expect(next).toContain('зоны 2027/28 (план), слой esb_2027');
+    expect(next).toContain('с пометкой «Planung»');
+    expect(renderReport(result)).toContain('зоны 2026/27, слой esb_2026');
+    expect(renderReport(result)).not.toContain('Planung');
+    expect(renderReport({ ...result, esbLayer: 'esb_2025' })).toContain('соберите отчёт заново'); // зоны не года поступления
+    expect(next).not.toContain('соберите отчёт заново');
+  });
+
   it('joint zone: the other assigned school gets its own block with marker and its verified facts', async () => {
     const other: School = { ...school, bsn: '07G40', name: '40. Schule (Grundschule)' };
     const joint: AddressResult = {
@@ -751,12 +772,12 @@ describe('report', () => {
     expect(html).not.toContain('<b>Стройка и ремонт.</b>');
     // источник-зеркало подписан, дата проверки и окно — под фактами, план — рядом с фактом
     expect(html).toContain('копия документа ведомства · ');
-    expect(html).toContain('Проверено 2026-10-23: публикации с 2025-10 и планы до 2027-04');
+    expect(html).toContain(`Проверено 2026-10-23: публикации с 2025-10 и планы до ${contextWindow(NOW).plannedTo}`);
     expect(renderReport(result, { ...ctx, items: [{ ...ctx.items[0], planned: '2027' }] })).toContain('(план: 2027)');
     // стройка позже окна — короткой строкой «Дальние планы» после ближних фактов, без пояснения темы
     const far = { ...ctx.items[0], category: 'construction' as const, planned: '2029', contradicts: null, summaryRu: 'Санация и перестройка в 2029–2032 годах' };
     const withFar = renderReport(result, { ...ctx, items: [ctx.items[0], far] });
-    expect(withFar).toMatch(/Новеньких без немецкого[\s\S]*🗓 Дальние планы<\/b> — позже 2027-04, могут прийтись на годы учёбы[\s\S]*<b>2029<\/b> · Санация и перестройка в 2029–2032 годах/);
+    expect(withFar).toMatch(/Новеньких без немецкого[\s\S]*🗓 Дальние планы<\/b> — позже \d{4}-\d{2}, могут прийтись на годы учёбы[\s\S]*<b>2029<\/b> · Санация и перестройка в 2029–2032 годах/);
     expect(withFar).not.toContain('<b>Стройка и ремонт.</b>');
     expect(renderReport(result, { ...ctx, items: [far] })).not.toContain('💡 Что это обычно значит');
   });
@@ -803,6 +824,14 @@ describe('PLZ', () => {
     'Bereits 2023 wurde ein temporärer Schulergänzungsbau in Containerbauweise errichtet und seit dem Schuljahr 2023/24 genutzt.',
     'Insgesamt sollen alle Arbeiten bis 2029 abgeschlossen sein.',
   ];
+
+  it('zones of a future school year are marked as planned; the current year — not', () => {
+    const next = renderPlzReport({ ...result, esbLayer: 'esb_2027' });
+    expect(next).toContain('зоны 2027/28 (план), слой esb_2027');
+    expect(next).toContain('с пометкой «Planung»');
+    expect(renderPlzReport(result)).toContain('зоны 2026/27, слой esb_2026');
+    expect(renderPlzReport(result)).not.toContain('Planung');
+  });
 
   it('a school without a Claude search in a PLZ report: no "nothing found", district facts marked as not searched', async () => {
     const ctx = await verifyDraft({ bsn: '09G06', queries: [], items: [] }, MELLI, profile, fetchFixture, NOW);

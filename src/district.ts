@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
-import { currentEsbLayer } from './config.js';
+import { config, currentEsbLayer, layerYear, targetEsbLayer } from './config.js';
 import {
   CATEGORIES,
   contextWindow,
@@ -54,7 +54,7 @@ const Snapshot = z.object({
                   bsn: z.array(BSN).min(1),
                   category: z.enum(Object.keys(CATEGORIES) as [Category, ...Category[]]),
                   quote: z.string().min(30).max(600),
-                  summaryRu: z.string().min(10).max(160), // пересказывает только цитату
+                  summaryRu: z.string().min(10).max(130), // пересказывает только цитату; ещё ~30 знаков — «Решение о зонах 2026/27: »
                 })
                 .strict(),
             )
@@ -202,7 +202,8 @@ export function districtFacts(fetchUrl: (url: string) => Promise<Fetched>, snap:
         }
         continue;
       }
-      if (currentEsbLayer(now) !== doc.layer) continue; // слой зон сменился — решение о прежних зонах уже не про текущий год
+      // решение — про зоны текущего года или года поступления; год — в тексте: зоны отчёта могут быть уже следующего
+      if (![currentEsbLayer(now), targetEsbLayer(config.entryYear, now)].includes(doc.layer)) continue;
       const keys = schoolKeys(school);
       for (const i of mine!) {
         const at = findQuote(t.text, i.quote);
@@ -210,7 +211,7 @@ export function districtFacts(fetchUrl: (url: string) => Promise<Fetched>, snap:
           out.rejected.push({ url: doc.url, summaryRu: i.summaryRu, reason: 'цитаты снимка config/district.json нет в документе — сверь снимок' });
           continue;
         }
-        out.items.push(item(i.category, i.quote, i.summaryRu, null));
+        out.items.push(item(i.category, i.quote, `Решение о зонах ${layerYear(doc.layer, now).year}: ${i.summaryRu}`, null));
       }
     }
     return out;

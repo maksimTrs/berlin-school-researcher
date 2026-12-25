@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { config, newApi, smokeStale } from './config.js';
+import { config, newApi, plannedLayerStale, smokeStale } from './config.js';
 import { AddressContextSchema, claudeSearched, Draft, farPlan, fetchFollowing, onSchoolSite, paced, PlzContextSchema, PlzDraft, readContext, verifyDraft, type Context, type PlzContext } from './context.js';
 import { district, districtFacts, districtStale, verifyDistrict } from './district.js';
 import { currentFigures, KEY_FIGURES, keyFigure, type Profile } from './extract.js';
@@ -19,6 +19,7 @@ import {
   type PlzResult,
   type PlzSchool,
   type SchoolEntry,
+  zonesLabel,
 } from './report.js';
 import { Input, parseAddress, PlzInput, PlzQuery, type AddressQuery } from './schema.js';
 import { verifySchulamt, schulamt } from './schulamt.js';
@@ -261,6 +262,7 @@ function summarize({ result: r, dir }: { result: AddressResult; dir: string | nu
     address: r.address && formatAddress(r.address),
     alternatives: r.alternatives.map(formatAddress),
     esb: r.catchment?.esb ?? null,
+    zonesYear: zonesLabel(r), // «зоны 2027/28 (план)»
     catchmentStatus: r.catchment?.status ?? null,
     school: main ? `${main.data.profile.name || main.school.name}` : null,
     bsn: main?.school.bsn ?? null,
@@ -409,6 +411,7 @@ function summarizePlz({ result: r, dir }: { result: PlzResult; dir: string | nul
     input: plzTitle(r.input),
     status: r.status,
     addresses: r.addresses,
+    zonesYear: zonesLabel(r), // «зоны 2027/28 (план)»
     zones: r.zones.map((z) => ({
       esb: z.esb,
       addresses: z.addresses,
@@ -507,10 +510,10 @@ async function canaryCmd() {
         : [];
     });
     // поправки зон ещё указывают на существующие зону слоя и школы
-    await check('esbOverrides', async () => [...overridesStale(), ...(await checkOverrides(api))]);
+    await check('esbOverrides', async () => [...overridesStale(), ...plannedLayerStale(), ...(await checkOverrides(api))]);
     // школы без своей зоны ещё в реестре и всё ещё без зоны — иначе устаревшая запись вычёркивала бы кандидата
     await check('schoolsWithoutZone', () => checkWithoutZone(api));
-    // правила переезда посреди года: цитаты снимка ещё дословно в документах SenBJF
+    // правила переезда: цитаты снимка ещё дословно в документах SenBJF
     await check('Переезд (config/zuzug.json)', async () =>
       (await verifyZuzug(zuzug(), fetchUrl)).map((p) => `Переезд (config/zuzug.json): ${p} — найди новую формулировку и обнови снимок`),
     );
@@ -536,7 +539,7 @@ async function canaryCmd() {
  * заявка округа в инвестпрограмму, решение о зонах прошлого слоя, esbOverrides прошлого слоя. Всё в порядке — stdout пустой.
  */
 async function staleCmd() {
-  const problems = [...districtStale(district()).map((p) => `config/district.json: ${p}`), ...overridesStale(), ...smokeStale()];
+  const problems = [...districtStale(district()).map((p) => `config/district.json: ${p}`), ...overridesStale(), ...plannedLayerStale(), ...smokeStale()];
   if (problems.length) console.log(problems.map((p) => `- ${p}`).join('\n'));
 }
 

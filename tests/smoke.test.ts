@@ -1,5 +1,5 @@
-// Живые сервисы gdi.berlin.de, эталонные адреса S1–S5, PLZ и район S6–S8 (значения сняты 23.10.2026 на слое esb_2026). Портрет школы проверяет `npm run canary`.
-// Коды зон и число адресов — свойства слоя: на другом слое (с 1 августа) эти тесты пропускаются, идут только проверки без привязки к слою (S9).
+// Живые сервисы gdi.berlin.de, эталонные адреса S1–S5, PLZ и район S6–S8 (значения сняты 26.12.2026 на слое esb_2027, пока «(Planung)»: границы утвердили другими — сними заново). Портрет школы проверяет `npm run canary`.
+// Коды зон и число адресов — свойства слоя: на другом слое эти тесты пропускаются, идут только проверки без привязки к слою (S9).
 // Новый слой — сними значения заново и поменяй SNAPSHOT_LAYER в src/config.ts (`npm run stale` напомнит).
 import type { APIRequestContext } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -22,9 +22,9 @@ const resolveOne = async (raw: string) => {
 };
 
 describe('smoke: address → catchment → school', { timeout: 30_000 }, () => {
-  onLayer('S1 Ruppiner Straße 47 → 0110 → 01G01 exact, neighbours 01G39/01G38', async () => {
+  onLayer('S1 Ruppiner Straße 47 → 0101 → 01G01 exact, neighbours 01G39/01G38', async () => {
     const { addr, c } = await resolveOne('Ruppiner Straße 47, 10115');
-    expect(c).toMatchObject({ esb: '0110', status: 'exact', schools: [{ bsn: '01G01' }] });
+    expect(c).toMatchObject({ esb: '0101', status: 'exact', schools: [{ bsn: '01G01' }] });
     expect((await neighbors(api, addr, c.schools, 2)).map((s) => s.bsn)).toEqual(['01G39', '01G38']);
   });
 
@@ -49,16 +49,16 @@ describe('smoke: address → catchment → school', { timeout: 30_000 }, () => {
     expect(c).toMatchObject({ ortsteil: 'Prenzlauer Berg', bezirk: 'Pankow' });
   });
 
-  onLayer('S4 Feldzeugmeisterstraße 10 → 0109 ambiguous: 01G11 + 01K10', async () => {
+  onLayer('S4 Feldzeugmeisterstraße 10 → 0111 matched_by_code 01G11, 01K10 candidate', async () => {
     const { c } = await resolveOne('Feldzeugmeisterstraße 10, 10557');
-    expect(c.esb).toBe('0109');
-    expect(c.status).toBe('ambiguous');
-    expect(c.schools.map((s) => s.bsn).sort()).toEqual(['01G11', '01K10']);
+    expect(c.esb).toBe('0111');
+    expect(c.status).toBe('matched_by_code');
+    expect(c.schools.map((s) => s.bsn)).toEqual(['01G11', '01K10']);
   });
 
-  onLayer('S5 Beusselstraße 44F → 0108 without school → 3 nearest', async () => {
+  onLayer('S5 Beusselstraße 44F → 0182 without school → 3 nearest', async () => {
     const { c } = await resolveOne('Beusselstraße 44F, 10553');
-    expect(c.esb).toBe('0108');
+    expect(c.esb).toBe('0182');
     expect(c.status).toBe('no_school_in_zone');
     expect(c.schools).toHaveLength(3);
   });

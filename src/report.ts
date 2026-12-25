@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { berlinDay, config } from './config.js';
+import { berlinDay, config, layerYear } from './config.js';
 import { CATEGORIES, farPlan, PRIORITY, type Category, type Context, type PlzContext } from './context.js';
 import { fehlGrades, KEY_FIGURES, keyFigure, PAGES, type PageKey } from './extract.js';
 import { formatAddress, type Candidate, type Catchment, type ExcludedByOrtsteil, type School, type ZoneShare } from './geo.js';
@@ -56,6 +56,16 @@ const STATUS_TEXT: Record<Catchment['status'], { text: string; warn: boolean }> 
   no_school_in_zone: { text: 'Внутри зоны нет школы — показаны ближайшие, уточнить в Schulamt района', warn: true },
   no_zone: { text: 'Адрес не попал ни в одну зону — показаны ближайшие школы', warn: true },
 };
+
+/** Зоны какого учебного года в отчёте; слой будущего года в WFS помечен «(Planung)». */
+const zonesYear = (r: { esbLayer: string; generatedAt: string }) => layerYear(r.esbLayer, new Date(r.generatedAt));
+export const zonesLabel = (r: { esbLayer: string; generatedAt: string }) => `зоны ${zonesYear(r).year}${zonesYear(r).planned ? ' (план)' : ''}`;
+const plannedNote = (r: { esbLayer: string; generatedAt: string }) =>
+  zonesYear(r).planned
+    ? `<p class="warn">⚠️ Зоны — на ${zonesYear(r).year} учебный год, в реестре они ещё с пометкой «Planung»: границы могут измениться. Перед подачей документов проверьте адрес ещё раз.</p>`
+    : r.esbLayer < config.esbLayer
+      ? `<p class="warn">⚠️ Зоны в отчёте — на ${zonesYear(r).year}, а сейчас нужны на ${layerYear(config.esbLayer, new Date()).year}: соберите отчёт заново.</p>`
+      : '';
 
 /** Школа стоит в зоне, но своей зоны у неё нет (config.schoolsWithoutZone): семье важно знать, что она рядом, но не закреплена. */
 const withoutZoneNote = (schools: School[] = []) =>
@@ -187,7 +197,7 @@ function startchancenNote(s: School): string {
   </div>`;
 }
 
-/** Переезд в Берлин посреди учебного года — цитаты SenBJF из снимка config/zuzug.json, свёрнуто: нужно не всем. */
+/** Переезд в Берлин — цитаты SenBJF из снимка config/zuzug.json, свёрнуто: нужно не всем. */
 function zuzugBlock(): string {
   let z: ReturnType<typeof zuzug>;
   try {
@@ -197,7 +207,7 @@ function zuzugBlock(): string {
     console.warn(`config/zuzug.json: не читается (${(e as Error).message.split('\n')[0]}) — отчёт без блока о переезде`);
     return '';
   }
-  return `<details class="zuzug"><summary>🧳 Переезд в Берлин посреди учебного года — как дают место в школе</summary>
+  return `<details class="zuzug"><summary>🧳 Переезд в Берлин — как дают место в школе</summary>
     <ul>${z.items
       .map((i) => `<li>${esc(i.summaryRu)} <small>${link(i.url, new URL(i.url).pathname.endsWith('.pdf') ? 'PDF SenBJF' : 'страница SenBJF')}, ${esc(i.published ?? 'без даты на странице')}</small></li>`)
       .join('')}</ul>
@@ -259,7 +269,7 @@ const MEANING: Record<Category, string> = {
   construction:
     'Плановая стройка или ремонт — обычное дело для берлинских школ. На время работ бывают модули и закрытая часть двора, после — обновлённое здание. Важно, на какие годы учёбы ребёнка это придётся.',
   welcome_classes:
-    'Willkommensklasse — отдельная группа для детей без немецкого до перехода в обычный класс. Кого и в какой класс берут при переезде, кто назначает школу — в блоке «Переезд в Берлин посреди учебного года» (цитаты SenBJF).',
+    'Willkommensklasse — отдельная группа для детей без немецкого до перехода в обычный класс. Кого и в какой класс берут при переезде, кто назначает школу — в блоке «Переезд в Берлин» (цитаты SenBJF).',
   catchment:
     'Меняются границы школьной зоны: адрес может отойти к другой школе. Действует зона того года, когда ребёнок поступает, — проверьте её заново перед подачей документов.',
   leadership:
@@ -312,7 +322,7 @@ function factsList(ctx: Context): string {
 const checkedNote = (ctx: Context) =>
   `<p class="note">Проверено ${esc(berlinDay(ctx.checkedAt))}: публикации с ${esc(ctx.window.publishedFrom)} и планы до ${esc(ctx.window.plannedTo)}${ctx.window.constructionTo ? ` (стройка — до ${esc(ctx.window.constructionTo)})` : ''}, ${ctx.items.some((i) => i.source === 'school') ? 'официальные источники и сайт самой школы (помечено «со слов школы»)' : 'только официальные источники'}, каждый факт сверен с документом.${
     ctx.items.some((i) => i.rule === 'district')
-      ? ' Документы округа (инвестплан, решение о зонах) код берёт всегда: строку плана — пока не прошёл год окончания стройки, решение о зонах — пока действует слой зон, под который оно принято.'
+      ? ' Документы округа (инвестплан, решение о зонах) код берёт всегда: строку плана — пока не прошёл год окончания стройки, решение о зонах — пока идёт учебный год, для которого оно принято (год — в тексте).'
       : ''
   }</p>`;
 
@@ -427,12 +437,13 @@ ${contextBlock(facts.get(o.school.bsn) ?? null, o.data.profile.name || o.school.
 
   return page(title, `<main>
 <header style="display:grid;gap:6px">
-  <span class="eyebrow">Einschulbereich ${esc(c.esb ?? '—')} · слой ${esc(r.esbLayer)} · отчёт от ${esc(berlinDay(r.generatedAt))}</span>
+  <span class="eyebrow">Einschulbereich ${esc(c.esb ?? '—')} · ${zonesLabel(r)}, слой ${esc(r.esbLayer)} · отчёт от ${esc(berlinDay(r.generatedAt))}</span>
   <h1>${esc(main.data.profile.name || main.school.name)}</h1>
   <div class="meta">Адрес: <b>${esc(formatAddress(addr))}</b> (${esc(addr.bezirk)})${r.input.raw ? ` · ввод: «${esc(r.input.raw)}»` : ''}</div>${sesbNote(main.data.profile)}
   ${officesBlock([addr.bezirk])}
 </header>
 
+${plannedNote(r)}
 ${st.warn ? `<p class="warn">⚠️ ${esc(st.text)}${c.status === 'joint' ? `: ${c.schools.map((s) => `${esc(s.name)} (${esc(s.bsn)})`).join(', ')}` : ''}.</p>` : `<p class="meta">${esc(st.text)}.</p>`}
 ${withoutZoneNote(c.withoutZone)}
 ${
@@ -778,12 +789,13 @@ export function renderPlzReport(r: PlzResult, ctx: PlzContext | null = null, bas
       : 'Адреса PLZ';
   return page(`Школы — ${plzTitle(r.input)}`, `<main>
 <header style="display:grid;gap:6px">
-  <span class="eyebrow">Поиск по ${r.input.ortsteil ? 'району' : 'PLZ'} · слой ${esc(r.esbLayer)} · отчёт от ${esc(berlinDay(r.generatedAt))}</span>
+  <span class="eyebrow">Поиск по ${r.input.ortsteil ? 'району' : 'PLZ'} · ${zonesLabel(r)}, слой ${esc(r.esbLayer)} · отчёт от ${esc(berlinDay(r.generatedAt))}</span>
   <h1>Школы — ${esc(plzTitle(r.input))}</h1>
   <div class="meta">${where} в реестре: <b>${r.addresses}</b> · зон Einschulbereich: <b>${r.zones.length}</b></div>
   ${officesBlock([...new Set(r.schools.map((s) => s.school.bezirk))])}
 </header>
 
+${plannedNote(r)}
 ${
   r.zones.length > 1
     ? `<p class="warn">⚠️ ${where} делятся между ${r.zones.length} зонами — закреплённая школа зависит от номера дома. Узнайте точный адрес у арендодателя и проверьте его через /school.</p>`

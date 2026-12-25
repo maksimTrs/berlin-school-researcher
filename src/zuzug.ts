@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { findQuote, foreignNumbers, isDocumentDate, normalize, pageText, sourceKind, type Fetched } from './context.js';
 
 /**
- * Переезд в Берлин посреди учебного года: как распределяют в школу. Правила общие для Берлина и меняются редко —
+ * Переезд в Берлин: как распределяют в школу и кто в каком году идёт в 1 класс. Правила общие для Берлина и меняются редко —
  * поэтому в отчёт идёт снимок цитат из документов SenBJF (config/zuzug.json), а `canary` сверяет каждую цитату с документом.
  */
 const FILE = new URL('../config/zuzug.json', import.meta.url);

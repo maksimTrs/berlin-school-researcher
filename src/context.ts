@@ -337,13 +337,15 @@ const berlinMonth = (now: Date) => {
   return y * 12 + m - 1;
 };
 
-export function contextWindow(now: Date) {
+/** Планы отсчитываем от начала учёбы (август entryYear), если оно ещё впереди: семье важно, что будет в школе тогда. */
+export function contextWindow(now: Date, entryYear = config.entryYear) {
   const n = berlinMonth(now);
+  const start = Math.max(n, entryYear === null ? n : entryYear * 12 + 7);
   return {
     now: n,
     publishedFrom: monthOf(n - config.context.pastMonths),
-    plannedTo: monthOf(n + config.context.futureMonths),
-    constructionTo: monthOf(n + config.context.constructionFutureMonths),
+    plannedTo: monthOf(start + config.context.futureMonths),
+    constructionTo: monthOf(start + config.context.constructionFutureMonths),
   };
 }
 
@@ -358,11 +360,11 @@ export const farPlan = (item: Pick<ContextItem, 'category' | 'planned' | 'rule'>
   item.category === 'construction' && item.rule !== 'district' && longTerm(item, plannedTo);
 
 /**
- * Публикация за последние pastMonths или план, который наступит в ближайшие futureMonths
+ * Публикация за последние pastMonths или план, который наступит не позже futureMonths от начала учёбы
  * (стройка — constructionFutureMonths: ребёнок проучится в начальной школе ~6 лет). null — подходит.
  */
-export function outOfWindow(item: Pick<DraftItem, 'published' | 'planned'> & { category?: Category }, now: Date): string | null {
-  const w = contextWindow(now);
+export function outOfWindow(item: Pick<DraftItem, 'published' | 'planned'> & { category?: Category }, now: Date, entryYear = config.entryYear): string | null {
+  const w = contextWindow(now, entryYear);
   const construction = item.category === 'construction';
   const pub = monthIndex(item.published);
   if (pub > w.now) return 'дата публикации в будущем';
@@ -372,7 +374,7 @@ export function outOfWindow(item: Pick<DraftItem, 'published' | 'planned'> & { c
     const to = item.planned.length === 4 ? from + 11 : from;
     if (to >= w.now && from <= monthIndex(construction ? w.constructionTo : w.plannedTo)) return null;
   }
-  return `старше ${config.context.pastMonths} мес. и не план на ближайшие ${construction ? config.context.constructionFutureMonths : config.context.futureMonths} мес.`;
+  return `старше ${config.context.pastMonths} мес. и не план до ${construction ? w.constructionTo : w.plannedTo}`;
 }
 
 /** «berlin.de/ba-» — домен с поддоменами и начало пути: на berlin.de есть и ленты агентств (/aktuelles/berlin/). */

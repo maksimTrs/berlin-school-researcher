@@ -1,6 +1,6 @@
 import type { APIRequestContext } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { berlinDay, config, currentEsbLayer, smokeStale } from '../../src/config.js';
+import { berlinDay, config, currentEsbLayer, layerYear, plannedLayerStale, smokeStale, targetEsbLayer } from '../../src/config.js';
 import { checkWithoutZone, geocode, overridesStale, groupByZone, noZoneSchools, onStreet, plzZones, resolveStatus, schoolsCql, type Feature } from '../../src/geo.js';
 
 // ответ WFS, как его отдаёт Playwright APIResponse
@@ -81,9 +81,9 @@ describe('plzZones', () => {
     expect(r.zones[0].streets).toEqual([{ street: 'Am Wald', houses: ['1'] }]);
   });
 
-  it('two schools in a Mitte zone: no code match (Mitte numbers zones on its own) → ambiguous, nearest first', async () => {
+  it('two schools in a Mitte zone: since esb_2027 the code names the school → matched_by_code, the other a candidate', async () => {
     const r = await plzZones(fakeApi(layers([address('Am Wald', 1, 13.4)])), { plz: '12357' });
-    expect(r.zones.map((z) => [z.status, z.schools.map((s) => s.bsn)])).toEqual([['ambiguous', ['01G01', '01G10']]]);
+    expect(r.zones.map((z) => [z.status, z.schools.map((s) => s.bsn)])).toEqual([['matched_by_code', ['01G10', '01G01']]]);
   });
 });
 
@@ -158,6 +158,31 @@ describe('onStreet / WFS / zone holes', () => {
     const at = (lon: number) => ({ street: 'X', house: 1, suffix: null, lon, lat: lon });
     const groups = groupByZone([at(5), at(1)], [outer, enclave]);
     expect(Object.fromEntries(groups.map((g) => [g.zone.id, g.addrs.map((a) => a.lon)]))).toEqual({ A: [1], B: [5] });
+  });
+});
+
+describe('targetEsbLayer', () => {
+  it('a move into a future school year takes that year\'s layer; once it has started or none is set — the current one', () => {
+    const winter = new Date('2026-12-26T12:00:00Z');
+    expect(targetEsbLayer(2027, winter)).toBe('esb_2027');
+    expect(targetEsbLayer(null, winter)).toBe('esb_2026');
+    expect(targetEsbLayer(2027, new Date('2027-07-31T22:00:00Z'))).toBe('esb_2027');
+    expect(targetEsbLayer(2027, new Date('2028-08-01T12:00:00Z'))).toBe('esb_2028'); // забытый entryYear не держит старые зоны
+  });
+
+  it('config.esbLayer follows entryYear', () => {
+    expect(config.esbLayer).toBe(targetEsbLayer(config.entryYear));
+  });
+
+  it('values checked on a planned layer are named once its school year starts', () => {
+    expect(plannedLayerStale(new Date('2027-07-31T21:59:00Z'), true, 'esb_2027')).toEqual([]);
+    expect(plannedLayerStale(new Date('2027-07-31T22:00:00Z'), true, 'esb_2027')).toEqual([expect.stringContaining('esb_2027 больше не план')]);
+    expect(plannedLayerStale(new Date('2027-07-31T22:00:00Z'), false, 'esb_2027')).toEqual([]);
+  });
+
+  it('layerYear: planned until 1 August in Berlin', () => {
+    expect(layerYear('esb_2027', new Date('2027-07-31T21:59:00Z'))).toEqual({ year: '2027/28', planned: true });
+    expect(layerYear('esb_2027', new Date('2027-07-31T22:00:00Z'))).toEqual({ year: '2027/28', planned: false });
   });
 });
 
