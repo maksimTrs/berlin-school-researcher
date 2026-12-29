@@ -60,6 +60,9 @@ const DraftItem = z
   .strict();
 export type DraftItem = z.infer<typeof DraftItem>;
 
+/** Зону и признанные проблемы подтверждает ведомство, а не сама школа — эти темы с сайта школы не берём. */
+export const AUTHORITY_ONLY: readonly Category[] = ['catchment', 'concerns'];
+
 export const Draft = z
   .object({
     bsn: z.string(),
@@ -309,7 +312,7 @@ const bareHost = (url: string) => new URL(url).hostname.replace(/^www\./, '');
 const sitePath = (url: string) => new URL(url).pathname.replace(/\/+$/, '');
 
 /**
- * Сайт самой школы (поле internet в Schulverzeichnis) — только для темы «Сильные стороны», с пометкой «со слов школы».
+ * Сайт самой школы (поле internet в Schulverzeichnis) — новости и планы школы, с пометкой «со слов школы»; кроме тем AUTHORITY_ONLY.
  * Тот же домен (с www или без) и, если сайт школы — раздел домена, страница внутри этого раздела.
  */
 export const onSchoolSite = (url: string, web: string | null | undefined) => {
@@ -510,10 +513,10 @@ export async function verifyDraft(
       reject('документ округа из config/district.json: его строки по школе берёт код');
       continue;
     }
-    // сайт школы — только о сильных сторонах и только её собственный домен из Schulverzeichnis
-    const kind = sourceKind(item.url) ?? (item.category === 'strengths' && onSchoolSite(item.url, school.web) ? 'school' : null);
+    // сайт школы — только её собственный домен из Schulverzeichnis и не темы AUTHORITY_ONLY
+    const kind = sourceKind(item.url) ?? (!AUTHORITY_ONLY.includes(item.category) && onSchoolSite(item.url, school.web) ? 'school' : null);
     if (!kind) {
-      reject(`${new URL(item.url).hostname}${new URL(item.url).pathname}: не в списке официальных источников (config.context)${onSchoolSite(item.url, school.web) ? '; сайт школы — только для темы strengths' : ''}`);
+      reject(`${new URL(item.url).hostname}${new URL(item.url).pathname}: не в списке официальных источников (config.context)${onSchoolSite(item.url, school.web) ? `; тему ${item.category} подтверждает ведомство, а не сайт школы` : ''}`);
       continue;
     }
     const inspection = inspectionReport(item.url);

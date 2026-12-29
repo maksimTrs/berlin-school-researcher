@@ -78,6 +78,7 @@ export type InvestmentRow = {
   measure: string; // «Gesamtsanierung», «Erweiterungsbau» — как в плане
   status: 'Begonnen' | 'Verschoben' | 'Wegfall' | null;
   endeBau: number; // столбец «EndeBau» — год окончания стройки
+  deferred: boolean; // вся сумма — в последнем столбце «Rest ab <год>»: в годах плана денег нет, EndeBau — только на бумаге
   priority: number | null; // «Schule N» — место в Dringlichkeitsliste ещё не начатых строек
   quote: string; // дословно из документа: от BSN до EndeBau (или до приоритета)
 };
@@ -88,6 +89,8 @@ const ROW_START = /^\d{4} \d{5} (Gezielte|Pauschale) Zuweisung Inv\. /;
 const ROW =
   /^(\d{2}[A-Z]\d{2})[,;] ?[^:;,]+?[:;,] (.+?)[;,]? \d{5},? (?:(?! \d{1,3}\.\d{3}(?: |$)).)+? \d{1,3}(?:\.\d{3})* (?:(Begonnen|Verschoben|Wegfall) )?(20\d{2})(?= |$)/u;
 const PRIORITY_AT_END = / Schule (\d{1,2})\s*$/;
+const TOTAL = / (\d{1,3}(?:\.\d{3})*) (?:(?:Begonnen|Verschoben|Wegfall) )?20\d{2}$/; // стоимость в T€ — перед статусом и EndeBau
+const REST = / (\d{1,3}(?:\.\d{3})*)(?: Schule \d{1,2})?\s*$/; // «Rest ab <год>» — последнее число строки
 
 /**
  * Строки таблицы инвестплана, у которых есть BSN и EndeBau. Строка, перенесённая в PDF на вторую строку текста
@@ -112,6 +115,7 @@ export function parseInvestment(text: string): InvestmentRow[] {
         measure: m[2].trim(),
         status: (m[3] as InvestmentRow['status']) ?? null,
         endeBau: Number(m[4]),
+        deferred: raw.length > m[0].length && TOTAL.exec(m[0])?.[1] === REST.exec(raw)?.[1],
         priority: priority && raw.length <= 600 ? Number(priority[1]) : null,
         quote,
       });
@@ -137,11 +141,11 @@ export function investmentSummary(r: InvestmentRow): string {
   return `${head}${r.measure.length > room ? `${r.measure.slice(0, room - 1)}…` : r.measure}${tail}${prio}`;
 }
 
-/** Строка ещё впереди: не отменена (Wegfall), год окончания не прошёл и не дальше окна стройки (constructionFutureMonths). */
-export function investmentInWindow(r: Pick<InvestmentRow, 'status' | 'endeBau'>, now: Date): boolean {
+/** Строка ещё впереди: не отменена (Wegfall), деньги не отложены целиком за годы плана, год окончания не прошёл и не дальше окна стройки (constructionFutureMonths). */
+export function investmentInWindow(r: Pick<InvestmentRow, 'status' | 'endeBau' | 'deferred'>, now: Date): boolean {
   const w = contextWindow(now);
   const year = Math.floor(w.now / 12);
-  return r.status !== 'Wegfall' && r.endeBau >= year && r.endeBau <= Number(w.constructionTo.slice(0, 4));
+  return r.status !== 'Wegfall' && !r.deferred && r.endeBau >= year && r.endeBau <= Number(w.constructionTo.slice(0, 4));
 }
 
 // ---------- факты школы ----------
@@ -250,6 +254,7 @@ export async function verifyDistrict(snap: District, fetchUrl: (url: string) => 
       if (doc.kind === 'investment') {
         const rows = parseInvestment(t.raw);
         if (!rows.length) problems.push(`${doc.url}: ни одной строки школы с EndeBau — сменилась вёрстка таблицы?`);
+        else if (!/rest ab/.test(t.text)) problems.push(`${doc.url}: нет столбца «Rest ab …» — по нему код узнаёт строки без денег в годах плана`);
         const lost = rows.filter((r) => !findQuote(t.text, r.quote));
         if (lost.length) problems.push(`${doc.url}: цитаты строк ${lost.map((r) => r.bsn).join(', ')} не находятся в тексте`);
       } else {

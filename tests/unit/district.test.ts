@@ -50,13 +50,23 @@ describe('investment plan rows', () => {
 
   it('a row is shown until its EndeBau year has passed; cancelled (Wegfall) and beyond the construction window are not', () => {
     const lastYear = Number(contextWindow(NOW).constructionTo.slice(0, 4));
-    expect(investmentInWindow({ status: 'Begonnen', endeBau: 2026 }, NOW)).toBe(true);
-    expect(investmentInWindow({ status: null, endeBau: 2025 }, NOW)).toBe(false);
-    expect(investmentInWindow({ status: 'Wegfall', endeBau: 2029 }, NOW)).toBe(false);
-    expect(investmentInWindow({ status: null, endeBau: lastYear }, NOW)).toBe(true); // последний год окна стройки
-    expect(investmentInWindow({ status: null, endeBau: lastYear + 1 }, NOW)).toBe(false);
+    expect(investmentInWindow({ status: 'Begonnen', endeBau: 2026, deferred: false }, NOW)).toBe(true);
+    expect(investmentInWindow({ status: null, endeBau: 2025, deferred: false }, NOW)).toBe(false);
+    expect(investmentInWindow({ status: 'Wegfall', endeBau: 2029, deferred: false }, NOW)).toBe(false);
+    expect(investmentInWindow({ status: null, endeBau: lastYear, deferred: false }, NOW)).toBe(true); // последний год окна стройки
+    expect(investmentInWindow({ status: null, endeBau: lastYear + 1, deferred: false }, NOW)).toBe(false);
     // через 24 месяца после плана строки не пропадают: 2028 ещё впереди и в марте 2027
-    expect(investmentInWindow({ status: 'Verschoben', endeBau: 2028 }, new Date('2027-03-15T12:00:00Z'))).toBe(true);
+    expect(investmentInWindow({ status: 'Verschoben', endeBau: 2028, deferred: false }, new Date('2027-03-15T12:00:00Z'))).toBe(true);
+  });
+
+  it('a row whose whole sum stands in «Rest ab 2035» has no money in the plan years: its EndeBau is not shown', () => {
+    const deferred = (bsn: string) => rows.filter((r) => r.bsn === bsn).map((r) => [r.measure, r.deferred]);
+    expect(deferred('04G17')).toEqual([['Erweiterungsbau', false], ['Gesamtsanierung', true]]); // 5.400 — и стоимость, и остаток
+    expect(deferred('04G20')).toEqual([['Gesamtsanierung', false], ['Erweiterungsbau', true]]); // остаток 1.246 из 6.876
+    expect(deferred('04G25')).toEqual([['Erweiterungsbau', false], ['Gesamtsanierung', true]]); // последнее число — перед «Schule 5»
+    expect(deferred('04G04')).toEqual([['Gesamtsanierung', false], ['Sanierung Sporthalle, Gesamtsanierung', true]]); // строка с переносом
+    expect(rows.filter((r) => r.deferred && r.status === 'Begonnen')).toEqual([]);
+    expect(investmentInWindow({ status: null, endeBau: 2028, deferred: true }, NOW)).toBe(false);
   });
 
   it('the one-liner names only fields of the row, numbers from the quote, at most 160 chars', () => {
@@ -78,8 +88,7 @@ describe('district facts of a school', () => {
     const f = await facts({ bsn: '04G20', name: 'Katharina-Heinroth-Grundschule', bezirk: CW }, NOW);
     expect(f.rejected).toEqual([]);
     expect(f.items.map((i) => [i.category, i.planned, i.published, i.rule])).toEqual([
-      ['construction', '2028', '2025-02-25', 'district'], // Gesamtsanierung — плановая стройка
-      ['capacity', '2028', '2025-02-25', 'district'], // Erweiterungsbau — места
+      ['construction', '2028', '2025-02-25', 'district'], // Gesamtsanierung; Erweiterungsbau — без денег в годах плана
       ['capacity', null, '2025-06-17', 'district'],
     ]);
     expect(await facts({ bsn: '04G20', name: 'Katharina-Heinroth-Grundschule', bezirk: CW }, NOW)).toEqual(f);
@@ -93,7 +102,7 @@ describe('district facts of a school', () => {
 
   it('a new zone layer drops the decision about the previous zones, the plan stays', async () => {
     const f = await facts({ bsn: '04G20', name: 'Katharina-Heinroth-Grundschule', bezirk: CW }, new Date('2027-08-01T12:00:00Z'));
-    expect(f.items.map((i) => i.category)).toEqual(['construction', 'capacity']);
+    expect(f.items.map((i) => i.category)).toEqual(['construction']);
   });
 
   it('a document that does not load, or a snapshot quote gone from it, is a rejected line', async () => {
@@ -130,8 +139,7 @@ describe('district facts of a school', () => {
     });
     const ctx = await verifyDraft(draft, school, { name: '', fields: [] }, fetchFixture, NOW, 5, await facts(school, NOW));
     expect(ctx.items.map((i) => [i.category, i.planned])).toEqual([
-      ['capacity', null],
-      ['construction', '2029'],
+      ['capacity', null], // Gesamtsanierung 2029 — без денег в годах плана
     ]);
     expect(ctx.rejected.map((r) => r.reason)).toEqual(['документ округа из config/district.json: его строки по школе берёт код']);
   });
@@ -169,12 +177,11 @@ describe('district facts: corner cases', () => {
     const fetch = async (url: string): Promise<Fetched> =>
       url === NEWS ? { url, status: 200, contentType: 'text/html', body: Buffer.from(`<main>Pressemitteilung vom 20.10.2026. ${quote} ${quote2}</main>`) } : fetchFixture(url);
     const news = { ...item(NEWS, quote), category: 'construction' as const, published: '2026-10-20', planned: '2026-12', summaryRu: 'В декабре начнут модульную пристройку' };
-    // лимит — 1 факт: проходят все три факта округа и одна находка Claude, вторая — по лимиту
+    // лимит — 1 факт: проходят оба факта округа и одна находка Claude, вторая — по лимиту
     const ctx = await verifyDraft(Draft.parse({ bsn: '04G20', queries: ['q'], items: [news, { ...news, quote: quote2, planned: null, summaryRu: 'Двор частично закрыт на время стройки' }] }), school, { name: '', fields: [] }, fetch, NOW, 1, await facts(school, NOW));
     expect(ctx.items.map((i) => [i.category, i.rule ?? 'claude'])).toEqual([
       ['construction', 'claude'],
       ['capacity', 'district'],
-      ['capacity', 'district'], // одна дата документа — по важности темы: места раньше стройки
       ['construction', 'district'],
     ]);
     expect(ctx.rejected.map((r) => r.reason)).toEqual(['лимит: не больше 1 фактов']);
@@ -231,6 +238,13 @@ describe('district snapshot', () => {
       `${INVEST.url}: ни одной строки школы с EndeBau — сменилась вёрстка таблицы?`,
       `${INVEST.decision}: страница решения больше не ссылается на 150_ba_n_bproto_250225_anlage-1.pdf`,
     ]);
+  });
+
+  it('canary: a plan without the «Rest ab» column is named — rows without money could not be told apart', async () => {
+    const row = '3701 71414 Pauschale Zuweisung Inv. 04G17, Johann-Peter-Hebel-Grundschule: Gesamtsanierung; 10719, Emser Str. 50 5.400 2028 0 0 5.400';
+    const fetch = async (url: string): Promise<Fetched> =>
+      url === INVEST.url ? { url, status: 200, contentType: 'text/html', body: Buffer.from(`<main>${row}</main>`) } : fetchFixture(url);
+    expect(await verifyDistrict({ documents: [INVEST] }, fetch, FRESH)).toEqual([`${INVEST.url}: нет столбца «Rest ab …» — по нему код узнаёт строки без денег в годах плана`]);
   });
 
   it('canary: a different decision date and a lost quote are named', async () => {

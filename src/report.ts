@@ -115,7 +115,7 @@ function metricSection(key: PageKey, years: YearPage[] | undefined): string {
   </section>`;
 }
 
-/** year не задан — текущий год этой подстраницы (у подстраниц он может отличаться). */
+/** year не задан — последний год этой подстраницы, с подписью: сайт переводит подстраницы на новый учебный год не одновременно. */
 function figure(data: SchoolData, k: (typeof KEY_FIGURES)[number], year?: string): string {
   const pages = data.pages[k.page];
   const yp = year ? pages?.find((y) => y.year === year) : pages?.[0];
@@ -123,8 +123,10 @@ function figure(data: SchoolData, k: (typeof KEY_FIGURES)[number], year?: string
   const v = keyFigure(yp.data, k.row, k.col);
   if (v === null) return `<span class="nd">${esc(noData(yp.year))}</span>`;
   const grades = fehlGrades(k, yp.data);
-  return grades ? `${esc(v)} <small>(${esc(grades)})</small>` : esc(v);
+  return `${esc(v)}${grades ? ` <small>(${esc(grades)})</small>` : ''}${year ? '' : `<br><small>${esc(yp.year)}</small>`}`;
 }
+
+const LATEST_NOTE = '<p class="note">Значения — как на bildung.berlin.de, без пересчёта. Под каждым — его учебный год: сайт обновляет показатели не одновременно, сравнивайте цифры одного года.</p>';
 
 /** Отчёты Schulinspektion: подпись — дата из текста сайта («… veröffentlicht am 01.04.2020»), новые первыми; без даты — подпись сайта, в конце. */
 function inspectionLinks(inspections: SchoolData['inspections']): string {
@@ -322,7 +324,7 @@ function factsList(ctx: Context): string {
 const checkedNote = (ctx: Context) =>
   `<p class="note">Проверено ${esc(berlinDay(ctx.checkedAt))}: публикации с ${esc(ctx.window.publishedFrom)} и планы до ${esc(ctx.window.plannedTo)}${ctx.window.constructionTo ? ` (стройка — до ${esc(ctx.window.constructionTo)})` : ''}, ${ctx.items.some((i) => i.source === 'school') ? 'официальные источники и сайт самой школы (помечено «со слов школы»)' : 'только официальные источники'}, каждый факт сверен с документом.${
     ctx.items.some((i) => i.rule === 'district')
-      ? ' Документы округа (инвестплан, решение о зонах) код берёт всегда: строку плана — пока не прошёл год окончания стройки, решение о зонах — пока идёт учебный год, для которого оно принято (год — в тексте).'
+      ? ' Документы округа (инвестплан, решение о зонах) код берёт всегда: строку плана — пока не прошёл год окончания стройки и если деньги на неё заложены в годах плана, решение о зонах — пока идёт учебный год, для которого оно принято (год — в тексте).'
       : ''
   }</p>`;
 
@@ -409,7 +411,7 @@ ${contextBlock(facts.get(o.school.bsn) ?? null, o.data.profile.name || o.school.
 
   const othersTable = others.length
     ? `<section>
-      <h2>Другие школы рядом — текущий учебный год</h2>
+      <h2>Другие школы рядом — последние данные</h2>
       <div class="scroll"><table class="summary">
         <thead><tr><th>Школа</th><th>Роль</th><th>Расстояние</th>${KEY_FIGURES.map((k) => `<th>${esc(k.title)}</th>`).join('')}</tr></thead>
         <tbody>${others
@@ -422,6 +424,7 @@ ${contextBlock(facts.get(o.school.bsn) ?? null, o.data.profile.name || o.school.
           )
           .join('')}</tbody>
       </table></div>
+      ${LATEST_NOTE}
     </section>`
     : '';
 
@@ -822,9 +825,9 @@ ${zuzugBlock()}
 </section>
 
 <section>
-  <h2>Ключевые цифры — текущий учебный год</h2>
+  <h2>Ключевые цифры — последние данные</h2>
   ${figuresTable}
-  <p class="note">Значения — как на bildung.berlin.de, без пересчёта.</p>
+  ${LATEST_NOTE}
 </section>
 
 <section>

@@ -641,6 +641,18 @@ describe('report', () => {
     expect(next).not.toContain('соберите отчёт заново');
   });
 
+  it('neighbours table: every figure carries its own school year — the site moves subpages to a new year one by one', () => {
+    const data = { status: 'ok' as const, caption: '', headRows: 0, dataStand: null };
+    const pages = {
+      vunt: [{ year: '2025/26', data: { ...data, rows: [['Ausfall von Unterricht', '3,1%']] } }],
+      uvers: [{ year: '2026/27', data: { ...data, rows: [['Bilanz in Stunden', '187,7']] } }],
+    };
+    const html = renderReport({ ...result, schools: [...result.schools, { school, role: 'neighbor', data: { ...result.schools[0].data, pages } }] });
+    expect(html).toContain('<td>3,1%<br><small>2025/26</small></td>');
+    expect(html).toContain('<td>187,7<br><small>2026/27</small></td>');
+    expect(html).not.toContain('текущий учебный год');
+  });
+
   it('joint zone: the other assigned school gets its own block with marker and its verified facts', async () => {
     const other: School = { ...school, bsn: '07G40', name: '40. Schule (Grundschule)' };
     const joint: AddressResult = {

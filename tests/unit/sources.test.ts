@@ -103,12 +103,24 @@ describe('the school’s own website', () => {
     expect((await verify([award])).items).toHaveLength(1);
     expect(await reasons([{ ...award, published: '2026-03-01' }])).toEqual(['первая дата в шапке документа — не 2026-03-01']);
     expect(await reasons([{ ...award, category: 'concerns' }])).toEqual([
-      'www.joan-miro-grundschule.de/aktuelles/preis.html: не в списке официальных источников (config.context); сайт школы — только для темы strengths',
+      'www.joan-miro-grundschule.de/aktuelles/preis.html: не в списке официальных источников (config.context); тему concerns подтверждает ведомство, а не сайт школы',
     ]);
     expect(await reasons([{ ...award, url: 'https://www.joan-miro-grundschule.de/' }])).toEqual(['страница-список, а не документ: нужна ссылка на саму заметку']);
     expect(await reasons([award], { ...school, web: 'http://www.andere-schule.de' })).toEqual([
       'www.joan-miro-grundschule.de/aktuelles/preis.html: не в списке официальных источников (config.context)',
     ]);
+  });
+
+  it('news and plans of the school itself are facts «со слов школы»; its zone is confirmed by the authority only', async () => {
+    const news = item({
+      url: 'https://www.joan-miro-grundschule.de/aktuelles/preis.html',
+      published: '2026-03-12',
+      quote: 'Unsere Schule hat den Berliner Preis für Leseförderung erhalten.',
+      summaryRu: 'Новость школы: Berliner Preis für Leseförderung',
+    });
+    for (const category of ['leadership', 'afterschool', 'construction', 'capacity', 'staffing', 'welcome_classes'] as const)
+      expect((await verify([{ ...news, category }])).items.map((i) => [i.category, i.source])).toEqual([[category, 'school']]);
+    expect(await reasons([{ ...news, category: 'catchment' }])).toEqual([expect.stringContaining('тему catchment подтверждает ведомство')]);
   });
 
   it('redirects stay on the allowed school sites only', async () => {
